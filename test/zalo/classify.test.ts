@@ -51,6 +51,46 @@ describe("classifyMessage", () => {
       .toEqual({ kind: "fallback", text: "👤 Danh thiếp: Nguyen A — 0900" });
   });
 
+  it("renders recommened.user contact card with phone inside description JSON", () => {
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.user", title: "Cờ Hí", params: "8041290882939070876", description: '{"phone":"0379473962"}' },
+    })).toEqual({ kind: "fallback", text: "👤 Danh thiếp: Cờ Hí — 0379473962" });
+  });
+
+  it("renders recommened.misscall for voice and video calls", () => {
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.misscall", title: "sendBubbleMessage", params: '{"calltype":0}', description: "Cuộc gọi" },
+    })).toEqual({ kind: "fallback", text: "📞 Cuộc gọi nhỡ" });
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.misscall", title: "sendBubbleMessage", params: '{"calltype":1}', description: "Cuộc gọi" },
+    })).toEqual({ kind: "fallback", text: "📹 Cuộc gọi video nhỡ" });
+  });
+
+  it("renders recommened.calltime with formatted duration", () => {
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.calltime", title: "sendBubbleMessage", params: '{"duration":26,"calltype":0}' },
+    })).toEqual({ kind: "fallback", text: "📞 Cuộc gọi thoại (26 giây)" });
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.calltime", title: "sendBubbleMessage", params: '{"duration":85,"calltype":1}' },
+    })).toEqual({ kind: "fallback", text: "📹 Cuộc gọi video (1 phút 25 giây)" });
+  });
+
+  it("renders recommened.link as clickable text", () => {
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.link", title: "https://thegioiso365.vn/a", href: "https://thegioiso365.vn/a" },
+    })).toEqual({ kind: "text", text: "https://thegioiso365.vn/a" });
+    expect(classifyMessage({
+      msgType: "chat.recommended",
+      content: { action: "recommened.link", title: "Xem máy này", href: "https://thegioiso365.vn/b" },
+    })).toEqual({ kind: "text", text: "Xem máy này\nhttps://thegioiso365.vn/b" });
+  });
+
   it("renders a shared link as title + url, never downloading it", () => {
     expect(classifyMessage({ msgType: "chat.link", content: { href: "https://vnexpress.net/x", title: "Tin nong" } }))
       .toEqual({ kind: "fallback", text: "🔗 Tin nong\nhttps://vnexpress.net/x" });

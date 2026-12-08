@@ -29,6 +29,15 @@ function fetchable(href: string): boolean {
   return /^https?:\/\//i.test(href);
 }
 
+function formatCallDuration(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return "";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  if (m > 0 && s > 0) return `${m} phút ${s} giây`;
+  if (m > 0) return `${m} phút`;
+  return `${s} giây`;
+}
+
 function media(href: string, mediaType: MediaKind, filename: string, caption: string): ClassifiedMessage {
   if (fetchable(href)) return { kind: "media", mediaType, href, filename, caption };
   return { kind: "fallback", text: `[${MEDIA_LABEL[mediaType]}]` };
@@ -70,9 +79,37 @@ export function classifyMessage(data: any): ClassifiedMessage {
       return { kind: "fallback", text: "📍 Vị trí" };
     }
     case "chat.recommended": {
+      const action = typeof obj.action === "string" ? obj.action : "";
       const p = parseParams(obj.params);
-      const name = title || p.name || p.dName || "";
-      const phone = p.phone || p.phoneNumber || "";
+      const descObj = parseParams(obj.description);
+
+      if (action === "recommened.misscall" || action === "recommended.misscall") {
+        const isVideo = Number(p.calltype) === 1;
+        return { kind: "fallback", text: isVideo ? "📹 Cuộc gọi video nhỡ" : "📞 Cuộc gọi nhỡ" };
+      }
+
+      if (action === "recommened.calltime" || action === "recommended.calltime") {
+        const isVideo = Number(p.calltype) === 1;
+        const dur = formatCallDuration(Number(p.duration ?? 0));
+        const label = isVideo ? "📹 Cuộc gọi video" : "📞 Cuộc gọi thoại";
+        return { kind: "fallback", text: dur ? `${label} (${dur})` : label };
+      }
+
+      if (action === "recommened.link" || action === "recommended.link") {
+        if (title && href && !title.includes(href)) {
+          return { kind: "text", text: `${title}\n${href}` };
+        }
+        const text = title || href;
+        if (text) return { kind: "text", text };
+        return { kind: "fallback", text: "🔗 Liên kết" };
+      }
+
+      const rawName = title === "sendBubbleMessage" ? "" : title;
+      if (!rawName && title === "sendBubbleMessage" && description && !descObj.phone && !descObj.phoneNumber) {
+        return { kind: "fallback", text: `💬 ${description}` };
+      }
+      const name = rawName || p.name || p.dName || descObj.name || "";
+      const phone = p.phone || p.phoneNumber || descObj.phone || descObj.phoneNumber || "";
       const parts = [name, phone].filter(Boolean).join(" — ");
       return { kind: "fallback", text: parts ? `👤 Danh thiếp: ${parts}` : "👤 Danh thiếp" };
     }
