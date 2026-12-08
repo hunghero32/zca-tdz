@@ -26,6 +26,25 @@ describe("toIncomingMessage", () => {
     expect(out!.msg.classified).toMatchObject({ kind: "media", mediaType: "image", href: "https://x/y.jpg" });
   });
 
+  it("maps a link message with links array to text URL", () => {
+    const out = toIncomingMessage({
+      message_id: "m4",
+      src: 1,
+      time: 600,
+      type: "link",
+      links: [{ title: "Dell Precision 7760", url: "https://thegioiso365.vn/san-pham/dell-7760/" }],
+    }, "user-A");
+    expect(out).not.toBeNull();
+    expect(out!.msg.text).toBe("https://thegioiso365.vn/san-pham/dell-7760/");
+    expect(out!.msg.classified).toEqual({ kind: "text", text: "https://thegioiso365.vn/san-pham/dell-7760/" });
+    expect(out!.msg.quoteSrc.content).toBe("https://thegioiso365.vn/san-pham/dell-7760/");
+  });
+
+  it("maps a link message with top-level url when links array is absent", () => {
+    const out = toIncomingMessage({ message_id: "m5", src: 1, time: 700, type: "link", url: "https://example.com" }, "user-A");
+    expect(out!.msg.classified).toEqual({ kind: "text", text: "https://example.com" });
+  });
+
   it("returns null when message_id is missing", () => {
     expect(toIncomingMessage({ src: 1, time: 1, type: "text", message: "x" }, "user-A")).toBeNull();
   });

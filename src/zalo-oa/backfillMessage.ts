@@ -6,12 +6,16 @@ const FILE_TYPES = new Set(["file", "doc"]);
 
 function fetchable(href: string): boolean { return /^https?:\/\//i.test(href); }
 
-function classify(type: string, text: string, url: string): ClassifiedMessage {
+function classify(type: string, text: string, url: string, linkUrls: string[] = [], linkTitle = ""): ClassifiedMessage {
   if (IMAGE_TYPES.has(type) && fetchable(url)) {
     return { kind: "media", mediaType: "image", href: url, filename: url.split("/").pop()?.split("?")[0] || "image.jpg", caption: text };
   }
   if (FILE_TYPES.has(type) && fetchable(url)) {
     return { kind: "media", mediaType: "file", href: url, filename: url.split("/").pop()?.split("?")[0] || "file", caption: "" };
+  }
+  if (type === "link") {
+    const resolved = text || linkUrls.join("\n") || url || linkTitle;
+    if (resolved) return { kind: "text", text: resolved };
   }
   if (text) return { kind: "text", text };
   return { kind: "fallback", text: `[${type || "tin"}]` };
@@ -31,8 +35,12 @@ export function toIncomingMessage(raw: unknown, userId: string): { msg: Incoming
   const isSelf = Number(r.src) === 0;
   const type = String(r.type ?? "text");
   const text = typeof r.message === "string" ? r.message : (typeof r.text === "string" ? r.text : "");
-  const url = typeof r.url === "string" ? r.url : (typeof r.href === "string" ? r.href : "");
-  const classified = classify(type, text, url);
+  const links: any[] = Array.isArray(r.links) ? r.links : [];
+  const firstLink = links[0] && typeof links[0] === "object" ? links[0] : undefined;
+  const linkUrls = links.map((l) => (l && typeof l.url === "string" ? l.url : "")).filter(Boolean);
+  const linkTitle = typeof firstLink?.title === "string" ? firstLink.title : "";
+  const url = typeof r.url === "string" ? r.url : (typeof r.href === "string" ? r.href : (linkUrls[0] ?? ""));
+  const classified = classify(type, text, url, linkUrls, linkTitle);
   const body = classified.kind === "media" ? classified.caption : (classified.kind === "text" ? classified.text : text);
   const customerName = isSelf ? String(r.to_display_name || "") : String(r.from_display_name || "");
   const customerAvatar = (isSelf ? r.to_avatar : r.from_avatar) || r.from_avatar || r.to_avatar;
@@ -46,7 +54,7 @@ export function toIncomingMessage(raw: unknown, userId: string): { msg: Incoming
     text: body,
     classified,
     isSelf,
-    quoteSrc: { uidFrom: userId, msgId, cliMsgId: "", msgType: type, ts: String(timeMs), content: text, ttl: 0 },
+    quoteSrc: { uidFrom: userId, msgId, cliMsgId: "", msgType: type, ts: String(timeMs), content: text || url, ttl: 0 },
   };
   return { msg, timeMs };
 }

@@ -18,9 +18,9 @@
    - 2.1 Phương thức 1: Reverse Proxy Nginx qua Tên miền SSL (Khuyến nghị cho Quản trị Web)
    - 2.2 Phương thức 2: Truy cập Cục bộ LAN / Localhost qua Cổng 4000
    - 2.3 Phương thức 3: Đường hầm Bảo mật SSH Port Forwarding (SSH Tunnel)
-   - 2.4 Lưu ý Kỹ thuật về NAT Loopback / Hairpinning trên IP WAN 123.24.6.74
+   - 2.4 Lưu ý Kỹ thuật về NAT Loopback / Hairpinning trên IP WAN
 3. [Xác thực & Cơ chế Bảo mật Hệ thống (Authentication & Security Model)](#3-xác-thực--cơ-chế-bảo-mật-hệ-thống)
-   - 3.1 Thông tin Tài khoản Quản trị viên Mặc định (Admin Credentials)
+   - 3.1 Quản lý Tài khoản Quản trị viên (Admin Credentials)
    - 3.2 Cơ chế Băm Mật khẩu Scrypt & Quản lý Phiên Cookie (Signed Session Cookies)
    - 3.3 Cơ chế Mã hóa Dữ liệu Nhạy cảm Cơ sở Dữ liệu (AES-256-GCM Encryption)
 4. [Hướng dẫn Chi tiết 4 Phân hệ Giao diện Admin Console (UI Walkthrough)](#4-hướng-dẫn-chi-tiết-4-phân-hệ-giao-diện-admin-console)
@@ -68,7 +68,7 @@ Hệ thống tích hợp giữa **Zalo (Zalo Personal Hotline & Zalo Official Ac
                       │ Long-polling Socket            │ POST /webhooks/zalo-oa
                       ▼                                ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ MÁY CHỦ SẢN XUẤT erp365.vn (IP LAN: 192.168.1.10 · IP WAN: 123.24.6.74)    │
+│ MÁY CHỦ SẢN XUẤT erp365.vn (IP LAN: <SERVER_LAN_IP> · IP WAN: <SERVER_WAN_IP>) │
 │                                                                             │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
 │  │ DOCKER BRIDGE NETWORK: `chatwoot_default` (Subnet: 172.21.0.0/16)     │  │
@@ -112,9 +112,9 @@ Hệ thống hoạt động theo nguyên lý định tuyến phi tập trung, t�
    - Khi có tin nhắn phát sinh, sự kiện `message` được kích hoạt.
    - `InboundHandler` của ZCA-Bridge tiến hành bóc tách định dạng, tải dữ liệu media (ảnh, file, ghi âm nếu có), kiểm tra mã kiểm tra trùng lặp (`message_dedup`), và gọi Chatwoot Public API:
      ```http
-     POST http://chatwoot_rails:3000/public/api/v1/inboxes/HkzhKDhqUJDv24RpTrWy2N6K/contacts
-     POST http://chatwoot_rails:3000/public/api/v1/inboxes/HkzhKDhqUJDv24RpTrWy2N6K/contacts/:source_id/conversations
-     POST http://chatwoot_rails:3000/public/api/v1/inboxes/HkzhKDhqUJDv24RpTrWy2N6K/contacts/:source_id/conversations/:conv_id/messages
+     POST http://chatwoot_rails:3000/public/api/v1/inboxes/<ZALO_PERSONAL_INBOX_IDENTIFIER>/contacts
+     POST http://chatwoot_rails:3000/public/api/v1/inboxes/<ZALO_PERSONAL_INBOX_IDENTIFIER>/contacts/:source_id/conversations
+     POST http://chatwoot_rails:3000/public/api/v1/inboxes/<ZALO_PERSONAL_INBOX_IDENTIFIER>/contacts/:source_id/conversations/:conv_id/messages
      ```
    - Tin nhắn hiển thị ngay lập tức trong Inbox ID 3 ("Zalo Personal") trên giao diện của nhân viên trực chat.
 
@@ -122,7 +122,7 @@ Hệ thống hoạt động theo nguyên lý định tuyến phi tập trung, t�
    - Máy chủ Zalo Developer gửi một yêu cầu `POST /webhooks/zalo-oa` kèm Header `X-ZEvent-Signature: mac=sha256(appId + rawBody + timestamp + oaSecretKey)`.
    - ZCA-Bridge xác thực chữ ký số bằng thuật toán HMAC SHA-256 để chống giả mạo dữ liệu.
    - Xử lý các sự kiện `user_send_text`, `user_send_image`, `user_send_link`, `user_send_audio`, `user_send_video`.
-   - Tin nhắn được chuyển tới Chatwoot Inbox ID 2 ("Zalo OA", định danh: `yZCfiJdkVx96ub8HrQiUAUid`).
+   - Tin nhắn được chuyển tới Chatwoot Inbox ID 2 ("Zalo OA", định danh: `<ZALO_OA_INBOX_IDENTIFIER>`).
 
 #### B. Luồng Tin nhắn Chiều ra (Outbound: Chuyên viên Chatwoot ➔ Khách hàng Zalo)
 
@@ -130,7 +130,7 @@ Hệ thống hoạt động theo nguyên lý định tuyến phi tập trung, t�
    - Chatwoot Rails lưu bản ghi tin nhắn và đẩy tác vụ `WebhookJob` vào hàng đợi Redis của Sidekiq.
    - `chatwoot_sidekiq` thực hiện gửi HTTP POST tới Outgoing Webhook đã được đăng ký:
      ```http
-     POST http://zca-bridge:4000/webhooks/chatwoot/69c46bc97a6d9d25282c8bb46561c687
+     POST http://zca-bridge:4000/webhooks/chatwoot/<CHATWOOT_WEBHOOK_TOKEN>
      Content-Type: application/json
 
      {
@@ -211,7 +211,7 @@ Giao diện quản trị ZCA-Bridge Admin Console cung cấp quyền giám sát 
 
 > **Ghi chú về phân giải tên miền (DNS)**: Nếu máy tính bên ngoài chưa cập nhật bản ghi DNS công khai cho `zca.erp365.vn`, bạn có thể thêm dòng sau vào file `hosts` cục bộ của máy tính quản trị (`C:\Windows\System32\drivers\etc\hosts` trên Windows hoặc `/etc/hosts` trên macOS/Linux):
 > ```text
-> 123.24.6.74 zca.erp365.vn
+> <SERVER_WAN_IP> zca.erp365.vn
 > ```
 
 ### 2.2 Phương thức 2: Truy cập Cục bộ LAN / Localhost qua Cổng 4000
@@ -219,7 +219,7 @@ Giao diện quản trị ZCA-Bridge Admin Console cung cấp quyền giám sát 
 Dành cho quản trị viên làm việc trực tiếp tại văn phòng trong cùng lớp mạng nội bộ (LAN) hoặc trên chính máy chủ:
 
 - **Truy cập trực tiếp tại máy chủ**: `http://localhost:4000/admin/`
-- **Truy cập qua mạng nội bộ LAN văn phòng**: `http://192.168.1.10:4000/admin/`
+- **Truy cập qua mạng nội bộ LAN văn phòng**: `http://<SERVER_LAN_IP>:4000/admin/`
 - Cổng 4000 đã được cấu hình mở tường lửa UFW:
   ```bash
   # Trạng thái mở cổng tường lửa
@@ -233,33 +233,31 @@ Dành cho Quản trị viên hệ thống (DevOps / SRE) cần truy cập tuyệ
 
 1. Chạy lệnh mở đường hầm SSH từ máy tính của bạn:
    ```bash
-   ssh -L 4000:localhost:4000 tgs365@erp365.vn
-   # Hoặc chỉ định rõ IP nếu DNS chưa trỏ:
-   ssh -L 4000:localhost:4000 tgs365@123.24.6.74
+   ssh -L 4000:localhost:4000 <SSH_USER>@<SERVER_HOST>
    ```
-2. Nhập mật khẩu tài khoản `tgs365`: `tgs365`
+2. Xác thực SSH bằng khóa SSH hoặc mật khẩu quản trị máy chủ của bạn.
 3. Mở trình duyệt bất kỳ trên máy tính của bạn và truy cập:
    ```text
    http://localhost:4000/admin/
    ```
    *Toàn bộ lưu lượng sẽ được mã hóa an toàn qua kênh SSH của bạn.*
 
-### 2.4 Lưu ý Kỹ thuật về Hiện tượng NAT Loopback trên IP WAN (123.24.6.74:4000)
+### 2.4 Lưu ý Kỹ thuật về Hiện tượng NAT Loopback trên IP WAN
 
-Khi bạn ngồi trực tiếp trên máy chủ hoặc trong mạng LAN nội bộ và gõ trực tiếp `http://123.24.6.74:4000/admin/`, trình duyệt có thể báo lỗi `Connection Timed Out`.  
+Khi bạn ngồi trực tiếp trên máy chủ hoặc trong mạng LAN nội bộ và gõ trực tiếp `http://<SERVER_WAN_IP>:4000/admin/`, trình duyệt có thể báo lỗi `Connection Timed Out`.  
 **Nguyên nhân kỹ thuật**: Đây là đặc tính phổ biến của các thiết bị cân bằng tải hoặc Modem quang gia đình/doanh nghiệp nhỏ không hỗ trợ tính năng **NAT Hairpinning (NAT Loopback)**. Gói tin đi từ IP nội bộ tới IP WAN của chính cổng mạng đó sẽ bị Router hủy bỏ.  
-**Giải pháp**: Sử dụng tên miền đã qua Nginx (`https://zca.erp365.vn/admin/`), sử dụng IP nội bộ (`http://192.168.1.10:4000/admin/`) hoặc SSH Tunnel như hướng dẫn ở trên.
+**Giải pháp**: Sử dụng tên miền đã qua Nginx (`https://zca.erp365.vn/admin/`), sử dụng IP nội bộ (`http://<SERVER_LAN_IP>:4000/admin/`) hoặc SSH Tunnel như hướng dẫn ở trên.
 
 ---
 
 ## 3. XÁC THỰC & CƠ CHẾ BẢO MẬT HỆ THỐNG
 
-### 3.1 Thông tin Tài khoản Quản trị viên Mặc định (Admin Credentials)
+### 3.1 Quản lý Tài khoản Quản trị viên (Admin Credentials)
 
 | Thuộc tính | Giá trị cấu hình | Mô tả |
 |---|---|---|
-| **Tên đăng nhập (Username)** | `tgs365vn@gmail.com` | Email quản trị viên hệ thống ERP-365 |
-| **Mật khẩu (Password)** | `thegioiso365` | Mật khẩu chuẩn quản trị hệ thống (đồng bộ với aaPanel) |
+| **Tên đăng nhập (Username)** | `<ADMIN_USERNAME>` | Khởi tạo qua biến môi trường `ADMIN_USERNAME` trong `.env` (lưu cục bộ, không đưa lên Git) |
+| **Mật khẩu (Password)** | `<ADMIN_PASSWORD>` | Khởi tạo qua biến môi trường `ADMIN_PASSWORD` (băm `scrypt`, tuyệt đối không lưu văn bản thuần) |
 | **Bảng lưu trữ** | `admin_users` | Nằm trong cơ sở dữ liệu `zca_bridge` (PostgreSQL) |
 
 ### 3.2 Cơ chế Băm Mật khẩu Scrypt & Quản lý Phiên Cookie (Signed Session Cookies)
@@ -329,8 +327,8 @@ Hệ thống đã được thiết lập sẵn 2 tài khoản cốt lõi:
 
 | ID | Tên Nhãn (Label) | Phân Loại | Trạng Thái Hiện Tại | Chatwoot Inbox Mapped | Nút Thao Tác Chức Năng |
 |---|---|---|---|---|---|
-| **#2** | `Zalo OA - ERP 365` | **OA** | `Chờ đăng nhập` (`pending_qr`) | `yZCfiJdkVx96ub8HrQiUAUid`<br>(ID: 2 · Account: 1) | `[Kết nối OA]` `[Xin thông tin]` `[Sửa]` `[Xóa]` |
-| **#3** | `Zalo Personal - Hotline` | **Cá nhân** | `Chờ đăng nhập` (`pending_qr`) | `HkzhKDhqUJDv24RpTrWy2N6K`<br>(ID: 3 · Account: 1) | `[Quét QR]` `[Sửa]` `[Xóa]` |
+| **#2** | `Zalo OA - ERP 365` | **OA** | `Chờ đăng nhập` (`pending_qr`) | `<ZALO_OA_INBOX_IDENTIFIER>`<br>(ID: 2 · Account: 1) | `[Kết nối OA]` `[Xin thông tin]` `[Sửa]` `[Xóa]` |
+| **#3** | `Zalo Personal - Hotline` | **Cá nhân** | `Chờ đăng nhập` (`pending_qr`) | `<ZALO_PERSONAL_INBOX_IDENTIFIER>`<br>(ID: 3 · Account: 1) | `[Quét QR]` `[Sửa]` `[Xóa]` |
 
 #### C. Ý nghĩa Chi tiết Các Huy hiệu Trạng thái (Status Badges)
 - **`● Đã kết nối` (Màu xanh lục - `connected`)**: Tài khoản đang duy trì phiên hợp lệ, socket lắng nghe ổn định, sẵn sàng nhận và gửi tin tức thì.
@@ -414,21 +412,21 @@ Tab **Cấu hình** cho phép điều chỉnh toàn bộ các thông số liên 
 #### A. Cụm Thông số Chatwoot
 - **Base URL**: `http://chatwoot_rails:3000` *(URL giao tiếp nội bộ container qua mạng Docker bridge `chatwoot_default`)*.
 - **Account ID**: `1` *(ID tài khoản doanh nghiệp chính "ERP 365" trên Chatwoot)*.
-- **API Access Token**: `pg5Gv9sycaQ2PEUpmUHqixrf` *(Token quyền Quản trị viên cấp cao của Chatwoot)*.
+- **API Access Token**: `<CHATWOOT_API_ACCESS_TOKEN>` *(Token quyền Quản trị viên của Chatwoot, cấu hình bảo mật qua `.env` hoặc giao diện Admin)*.
 - **Nút "Kiểm tra kết nối"**: Gọi thử nghiệm ngầm tới Chatwoot API để xác thực Token và URL có kết nối thông suốt hay không. Kết quả trả về thông báo màu xanh `Kết nối thành công (ERP 365)`.
 
 #### B. Cụm Thông số Zalo OA
-- **App ID**: `15022555662372316` *(ID Ứng dụng đăng ký trên cổng Zalo Developers)*.
-- **App Secret**: `lOGx9x5QOy5St1RL7ynJ` *(Mã bí mật của App Zalo, được tự động che giấu bằng mật khẩu khi hiển thị)*.
-- **Secret Key**: Khóa bí mật dùng để xác thực chữ ký số Webhook OA.
-- **OAuth Redirect**: `http://123.24.6.74:4000/oa/oauth/callback` (hoặc `https://zca.erp365.vn/oa/oauth/callback`).
+- **App ID**: `<ZALO_OA_APP_ID>` *(ID Ứng dụng đăng ký trên cổng Zalo Developers)*.
+- **App Secret**: `<ZALO_OA_APP_SECRET>` *(Mã bí mật của App Zalo, được tự động che giấu bằng mật khẩu khi hiển thị)*.
+- **Secret Key**: `<ZALO_OA_SECRET_KEY>` *(Khóa bí mật dùng để xác thực chữ ký số Webhook OA)*.
+- **OAuth Redirect**: `https://zca.erp365.vn/oa/oauth/callback`.
 
 #### C. Cụm Webhook URLs (Chỉ đọc - Kèm nút Copy nhanh)
 - **Chatwoot inbox webhook**:  
-  `http://zca-bridge:4000/webhooks/chatwoot/69c46bc97a6d9d25282c8bb46561c687`  
+  `http://zca-bridge:4000/webhooks/chatwoot/<CHATWOOT_WEBHOOK_TOKEN>`  
   *(Dán URL này vào mục Webhook của Hộp thư Chatwoot để bắn tin nhắn gửi đi về Bridge)*.
 - **Zalo OA webhook**:  
-  `http://123.24.6.74:4000/webhooks/zalo-oa` (hoặc `https://zca.erp365.vn/webhooks/zalo-oa`)  
+  `https://zca.erp365.vn/webhooks/zalo-oa`  
   *(Dán URL này vào Cổng Zalo Developer để nhận sự kiện tin nhắn từ người dùng Zalo gửi đến)*.
 
 #### D. Cụm Cảnh báo Giám sát (Alerting Settings)
@@ -497,7 +495,7 @@ Tài khoản Zalo Cá nhân (**Account ID 3 - "Zalo Personal - Hotline"**) kết
                                                 └──────────────────┘
 ```
 
-- **Bước 1**: Truy cập Admin Console tại `https://zca.erp365.vn/admin/` (hoặc `http://localhost:4000/admin/`). Đăng nhập bằng tài khoản `tgs365vn@gmail.com` / `thegioiso365`.
+- **Bước 1**: Truy cập Admin Console tại `https://zca.erp365.vn/admin/` (hoặc `http://localhost:4000/admin/`) và đăng nhập bằng tài khoản Quản trị viên đã cấu hình.
 - **Bước 2**: Tại Tab **Tài khoản**, tìm đến dòng tài khoản **#3 (`Zalo Personal - Hotline`)**, bấm nút màu xanh **`[Quét QR]`**.
 - **Bước 3**: Một ngăn trượt (slide-over drawer) mở ra từ góc phải màn hình với tiêu đề "Quét QR".
   - ZCA-Bridge lập tức gửi yêu cầu `POST /admin/api/accounts/3/login` tới máy chủ Zalo.
@@ -545,13 +543,13 @@ Tài khoản Zalo Official Account (**Account ID 2 - "Zalo OA - ERP 365"**) đư
 
 Trước khi bấm xác thực trên Admin Console, đảm bảo các cấu hình trên cổng `https://developers.zalo.me/` của ứng dụng đã được thiết lập chính xác:
 
-- **Địa chỉ trang quản trị ứng dụng**: `https://developers.zalo.me/app/15022555662372316`
+- **Địa chỉ trang quản trị ứng dụng**: `https://developers.zalo.me/app/<ZALO_OA_APP_ID>`
 - **Thông tin xác thực ứng dụng**:
-  - **App ID**: `15022555662372316`
-  - **App Secret**: `lOGx9x5QOy5St1RL7ynJ`
+  - **App ID**: `<ZALO_OA_APP_ID>`
+  - **App Secret**: `<ZALO_OA_APP_SECRET>`
   - **Official Account được liên kết**: Chọn trang OA doanh nghiệp: **"ERP 365"**
 - **Cấu hình Đăng ký Webhook (Zalo OA Webhook)**:
-  - **Webhook URL**: `http://123.24.6.74:4000/webhooks/zalo-oa` (hoặc `https://zca.erp365.vn/webhooks/zalo-oa` nếu đã cấu hình SSL).
+  - **Webhook URL**: `https://zca.erp365.vn/webhooks/zalo-oa`.
   - **Danh sách Sự kiện Bắt buộc Đăng ký (Event Subscriptions)**:
     - `user_send_text` (Khách hàng gửi tin nhắn văn bản)
     - `user_send_image` (Khách hàng gửi hình ảnh)
@@ -560,7 +558,7 @@ Trước khi bấm xác thực trên Admin Console, đảm bảo các cấu hìn
     - `user_send_video` (Khách hàng gửi video clip)
     - `oa_send_text` (Tin nhắn phản hồi từ quản trị viên OA)
 - **Cấu hình Đường dẫn Chuyển hướng Ủy quyền (OAuth Redirect URI)**:
-  - Thêm URL: `http://123.24.6.74:4000/oa/oauth/callback` (hoặc `https://zca.erp365.vn/oa/oauth/callback`).
+  - Thêm URL: `https://zca.erp365.vn/oa/oauth/callback`.
 
 ### 6.2 Quy trình 5 Bước Cấp quyền OAuth qua Admin Console
 
@@ -568,7 +566,7 @@ Trước khi bấm xác thực trên Admin Console, đảm bảo các cấu hìn
 - **Bước 2**: Tại dòng tài khoản **#2 (`Zalo OA - ERP 365`)**, bấm vào nút màu xanh **`[Kết nối OA]`**.
 - **Bước 3**: Trình duyệt sẽ tự động chuyển hướng (HTTP 302) sang trang ủy quyền bảo mật chính thức của Zalo:
   ```text
-  https://oauth.zaloapp.com/v4/oa/permission?app_id=15022555662372316&redirect_uri=http%3A%2F%2F123.24.6.74%3A4000%2Foa%2Foauth%2Fcallback&state=2
+  https://oauth.zaloapp.com/v4/oa/permission?app_id=<ZALO_OA_APP_ID>&redirect_uri=https%3A%2F%2Fzca.erp365.vn%2Foa%2Foauth%2Fcallback&state=2
   ```
 - **Bước 4**: Trên giao diện web của Zalo:
   1. Đăng nhập bằng tài khoản Zalo cá nhân có quyền Quản trị viên cao nhất (Admin/Owner) của OA "ERP 365".
@@ -577,7 +575,7 @@ Trước khi bấm xác thực trên Admin Console, đảm bảo các cấu hìn
   4. Bấm nút màu xanh **`Cho phép`** (Allow).
 - **Bước 5**: Hoàn tất chu trình cấp phép:
   - Zalo chuyển hướng trình duyệt quay trở lại địa chỉ:  
-    `http://123.24.6.74:4000/oa/oauth/callback?code=<AUTHORIZATION_CODE>&state=2`
+    `https://zca.erp365.vn/oa/oauth/callback?code=<AUTHORIZATION_CODE>&state=2`
   - Endpoint của Fastify nhận mã `code`, lập tức gửi yêu cầu ngầm tới máy chủ Zalo OAuth (`https://oauth.zaloapp.com/v4/oa/access_token`) để đổi lấy cặp khóa:
     - `access_token` (Thời hạn 25 giờ)
     - `refresh_token` (Thời hạn 3 tháng)
@@ -613,8 +611,8 @@ Hệ thống đã được thiết lập sẵn 2 Hộp thư chuyên biệt (Chan
 ├────┬─────────────────┬──────────────┬──────────────────────────┬────────────┤
 │ ID │ TÊN HỘP THƯ     │ LOẠI KÊNH    │ INBOX IDENTIFIER         │ STATUS     │
 ├────┼─────────────────┼──────────────┼──────────────────────────┼────────────┤
-│ 2  │ Zalo OA         │ Channel::Api │ yZCfiJdkVx96ub8HrQiUAUid │ Hoạt động  │
-│ 3  │ Zalo Personal   │ Channel::Api │ HkzhKDhqUJDv24RpTrWy2N6K │ Hoạt động  │
+│ 2  │ Zalo OA         │ Channel::Api │ <ZALO_OA_INBOX_ID_TOKEN> │ Hoạt động  │
+│ 3  │ Zalo Personal   │ Channel::Api │ <ZALO_PERSONAL_TOKEN>    │ Hoạt động  │
 └────┴─────────────────┴──────────────┴──────────────────────────┴────────────┘
 ```
 
@@ -630,7 +628,7 @@ Hệ thống đã được thiết lập sẵn 2 Hộp thư chuyên biệt (Chan
 3. Bấm **Thêm Webhook mới (Add new webhook)**:
    - **URL Webhook**:
      ```text
-     http://zca-bridge:4000/webhooks/chatwoot/69c46bc97a6d9d25282c8bb46561c687
+     http://zca-bridge:4000/webhooks/chatwoot/<CHATWOOT_WEBHOOK_TOKEN>
      ```
    - **Đăng ký các sự kiện (Events)**:
      - `message_created` *(Kích hoạt mỗi khi nhân viên gửi một tin nhắn mới)*
@@ -791,7 +789,7 @@ sleep 3
 curl -s http://localhost:4000/healthz
 
 # Bước 3: Nạp lại cấu hình Nginx
-echo tgs365 | sudo -S nginx -s reload
+sudo nginx -s reload
 ```
 
 ---
@@ -840,7 +838,7 @@ Trong trường hợp di chuyển máy chủ hoặc máy chủ gặp sự cố h
 | **Lỗi `502 Bad Gateway` khi mở `/admin/api/chatwoot/accounts`** | URL `chatwoot_base_url` trong Database hoặc `.env` trỏ sai (ví dụ `127.0.0.1:3200` thay vì nội bộ Docker). | Cập nhật `chatwoot_base_url` thành `http://chatwoot_rails:3000` trong Tab Cấu hình hoặc qua SQL. |
 | **Không thể truy cập `https://zca.erp365.vn/admin/`** | Nginx chưa nạp vhost hoặc máy tính chưa phân giải được tên miền. | Kiểm tra file `/www/server/panel/vhost/nginx/zca.conf`, chạy `sudo nginx -t && sudo nginx -s reload`. Thêm DNS vào file hosts. |
 | **Không tải được mã QR khi bấm `[Quét QR]`** | Thư viện `zca-js` gặp sự cố mạng ra ngoài hoặc tài khoản Zalo bị chặn IP tạm thời. | Kiểm tra log `docker logs zca-bridge --tail 50`. Cấu hình thêm Proxy trong Tab Proxy nếu bị chặn IP. |
-| **Zalo OA trả về mã lỗi `-14005` khi cấp quyền OAuth** | Mã xác thực Authorization Code đã hết hạn (chỉ có hiệu lực 1 lần trong vài chục giây) hoặc `redirect_uri` không trùng khớp. | Thực hiện lại quy trình: Bấm `[Kết nối OA]` từ đầu, kiểm tra `redirect_uri` trên Zalo Developer phải trùng khớp `http://123.24.6.74:4000/oa/oauth/callback`. |
+| **Zalo OA trả về mã lỗi `-14005` khi cấp quyền OAuth** | Mã xác thực Authorization Code đã hết hạn (chỉ có hiệu lực 1 lần trong vài chục giây) hoặc `redirect_uri` không trùng khớp. | Thực hiện lại quy trình: Bấm `[Kết nối OA]` từ đầu, kiểm tra `redirect_uri` trên Zalo Developer phải trùng khớp `https://zca.erp365.vn/oa/oauth/callback`. |
 | **Khách hàng nhận được tin nhắn từ Chatwoot nhưng rất chậm (>10s)** | Hàng đợi Sidekiq bị ùn ứ hoặc máy chủ nghẽn tài nguyên CPU. | Kiểm tra danh sách hàng đợi Chatwoot qua `docker exec chatwoot_sidekiq bundle exec sidekiqmon`. Khởi động lại worker Sidekiq nếu cần. |
 | **Tài khoản cá nhân chuyển sang `expired` sau vài ngày** | Người dùng đã đăng nhập tài khoản Zalo trên một thiết bị máy tính khác (Zalo PC chỉ cho phép 1 phiên máy tính hoạt động cùng thời điểm). | Khuyến cáo khách hàng không mở Zalo PC trên máy tính bàn cùng lúc với số Hotline, hoặc bấm `[Quét QR]` để đăng nhập lại trên Bridge. |
 
