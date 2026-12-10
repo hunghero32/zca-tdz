@@ -1,6 +1,7 @@
 import { request } from "undici";
 import { Sender, ZaloThreadKind, QuoteSource, ZaloFileRejectedError } from "../zalo/types.js";
 import { buildMultipart } from "../chatwoot/multipart.js";
+import { emojiToOaReactIcon } from "../zalo/reactionIcons.js";
 import { compressImageUnder } from "./imageCompress.js";
 
 // Zalo OA Message API v3.0 requires a message-type sub-path; the bare /v3.0/oa/message
@@ -87,6 +88,40 @@ export class OaSender implements Sender {
     return IMAGE_EXTS.has(ext)
       ? this.sendImage(threadId, file, caption, ext)
       : this.sendFile(threadId, file, caption);
+  }
+
+  async sendReaction(threadId: string, _kind: ZaloThreadKind, msgId: string, _cliMsgId: string, emoji: string): Promise<void> {
+    const reactIcon = emojiToOaReactIcon(emoji);
+    const payload = {
+      recipient: { user_id: threadId },
+      sender_action: {
+        react_icon: reactIcon,
+        react_message_id: msgId,
+      },
+    };
+    const token = await this.getAccessToken();
+    const urls = [MESSAGE_URL, "https://openapi.zalo.me/v2.0/oa/message"];
+    let lastCode = -1;
+    let lastMsg = "";
+    for (const url of urls) {
+      const res = await request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", access_token: token },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.body.json()) as any;
+      const code = Number(json?.error ?? -1);
+      if (code === 0) return;
+      lastCode = code;
+      lastMsg = String(json?.message ?? "");
+      if (code !== -212 && code !== 404) {
+        const detail = `OA react failed: ${code} ${lastMsg}`.trim();
+        if (OA_RETRYABLE_CODES.has(code)) throw new OaSendError(code, detail);
+        if (OA_WINDOW_CODES.has(code)) throw new OaWindowError(detail);
+        throw new OaPermanentError(code, detail);
+      }
+    }
+    throw new OaPermanentError(lastCode, `OA react failed: ${lastCode} ${lastMsg}`.trim());
   }
 
   private async sendImage(threadId: string, file: { filename: string; data: Buffer }, caption: string, ext: string): Promise<{ msgId: string }> {

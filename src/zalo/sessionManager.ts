@@ -59,6 +59,21 @@ export class SessionManager {
     return this.sender(accountId).sendAttachment(threadId, kind, file, caption);
   }
 
+  async sendReaction(
+    accountId: number,
+    threadId: string,
+    kind: ZaloThreadKind,
+    msgId: string,
+    cliMsgId: string,
+    emoji: string,
+  ): Promise<void> {
+    const s = this.sender(accountId);
+    if (!s.sendReaction) {
+      throw new Error(`Reaction not supported for account ${accountId}`);
+    }
+    await s.sendReaction(threadId, kind, msgId, cliMsgId, emoji);
+  }
+
   async getUserInfo(accountId: number, uid: string) {
     return this.require(accountId).getUserInfo(uid);
   }

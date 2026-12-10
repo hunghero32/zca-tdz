@@ -4,6 +4,7 @@ import {
   normalizeIncoming, normalizeReaction, normalizeUndo, toZcaThreadType,
 } from "./types.js";
 import { resolveStickerImage } from "./stickerResolver.js";
+import { emojiToZaloCode } from "./reactionIcons.js";
 import type { ProxyOptions } from "./proxyOptions.js";
 
 export class ZcaAdapter implements ZaloApi {
@@ -44,6 +45,15 @@ export class ZcaAdapter implements ZaloApi {
     const msgId = String(ids[0]?.msgId ?? res?.message?.msgId ?? "");
     if (!msgId) throw new Error("zca-js sendAttachment returned no msgId");
     return { msgId };
+  }
+
+  async sendReaction(threadId: string, kind: ZaloThreadKind, msgId: string, cliMsgId: string, emoji: string): Promise<void> {
+    const icon = emoji ? emojiToZaloCode(emoji) : "";
+    await this.api.addReaction(icon as any, {
+      data: { msgId: String(msgId), cliMsgId: String(cliMsgId || "0") },
+      threadId: String(threadId),
+      type: toZcaThreadType(kind) as ThreadType,
+    });
   }
 
   async getUserInfo(uid: string): Promise<UserProfile> {

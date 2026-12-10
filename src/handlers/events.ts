@@ -26,11 +26,13 @@ export class ReactionHandler {
   ) {}
 
   async handle(accountId: number, evt: ReactionEvent): Promise<void> {
-    if (isReactionRemoval(evt.icon)) return; // un-reacting is not surfaced
     const conversationId = await this.conversations.getChatwootId(accountId, sourceIdFor(evt.kind, evt.threadId));
     if (!conversationId) return; // no conversation yet → nothing to annotate
 
     const reacted = await this.mapping.findByZaloMsgId(accountId, evt.reactedMsgId);
+    const removal = isReactionRemoval(evt.icon);
+    if (removal && !reacted?.chatwootMessageId) return;
+
     let who = "Ai đó";
     if (evt.isSelf) {
       who = "Bạn";
@@ -58,8 +60,21 @@ export class ReactionHandler {
       }
     }
 
-    const note = `${reactionEmoji(evt.icon)} ${who} đã thả cảm xúc`;
     const appClient = await this.appClientFor(accountId);
+    const emoji = removal ? "" : reactionEmoji(evt.icon);
+    if (reacted?.chatwootMessageId) {
+      const actorKey = evt.isSelf ? "agent" : `contact:${evt.senderUid || evt.threadId}`;
+      const synced = await appClient.syncInboundReaction(conversationId, reacted.chatwootMessageId, {
+        actorKey,
+        emoji,
+        senderName: who,
+        isSelf: evt.isSelf,
+      });
+      if (synced || removal) return;
+    }
+
+    if (removal) return;
+    const note = `${emoji} ${who} đã thả cảm xúc`;
     await appClient.postPrivateNote(conversationId, note, { inReplyTo: reacted?.chatwootMessageId ?? undefined });
   }
 }

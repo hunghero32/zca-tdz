@@ -27,6 +27,30 @@ export class ChatwootAppClient {
     res.body.dump();
   }
 
+  async syncInboundReaction(
+    conversationId: number,
+    messageId: number,
+    payload: { actorKey: string; emoji: string; senderName: string; isSelf: boolean },
+  ): Promise<boolean> {
+    if (!this.enabled) return false;
+    const url = `${this.baseUrl}/api/v1/accounts/${this.accountId}/conversations/${conversationId}/messages`;
+    try {
+      const res = await request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", api_access_token: this.accessToken as string },
+        body: JSON.stringify({
+          erp365_inbound_reaction: true,
+          message_id: messageId,
+          ...payload,
+        }),
+      });
+      res.body.dump();
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Create an OUTGOING (agent-side), non-private message in a conversation via the
    * Application API. Used to import messages the operator sent directly from the

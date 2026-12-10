@@ -30,6 +30,7 @@ export class ZaloFileRejectedError extends Error {
 export interface Sender {
   sendText(threadId: string, kind: ZaloThreadKind, text: string, quote?: QuoteSource): Promise<{ msgId: string }>;
   sendAttachment(threadId: string, kind: ZaloThreadKind, file: { filename: string; data: Buffer }, caption: string): Promise<{ msgId: string }>;
+  sendReaction?(threadId: string, kind: ZaloThreadKind, msgId: string, cliMsgId: string, emoji: string): Promise<void>;
 }
 
 export interface IncomingMessage {
@@ -82,6 +83,7 @@ export type QrEvent =
 export interface ZaloApi {
   sendText(threadId: string, kind: ZaloThreadKind, text: string, quote?: QuoteSource): Promise<{ msgId: string }>;
   sendAttachment(threadId: string, kind: ZaloThreadKind, file: { filename: string; data: Buffer }, caption: string): Promise<{ msgId: string }>;
+  sendReaction?(threadId: string, kind: ZaloThreadKind, msgId: string, cliMsgId: string, emoji: string): Promise<void>;
   getUserInfo(uid: string): Promise<UserProfile>;
   getGroupInfo(groupId: string): Promise<GroupProfile>;
   onMessage(cb: (msg: IncomingMessage) => void): void;

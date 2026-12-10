@@ -57,6 +57,34 @@ export class MappingRepo {
     return row ? { zaloMsgId: row.zalo_msg_id, quoteSrc: row.quote_src ?? null } : null;
   }
 
+  async findFullByChatwootMessageId(chatwootMessageId: number): Promise<{
+    zaloAccountId: number;
+    zaloMsgId: string;
+    zaloThreadId: string;
+    direction: "in" | "out";
+    quoteSrc: QuoteSource | null;
+  } | null> {
+    const res = await this.pool.query<{
+      zalo_account_id: number;
+      zalo_msg_id: string;
+      zalo_thread_id: string;
+      direction: "in" | "out";
+      quote_src: QuoteSource | null;
+    }>(
+      "SELECT zalo_account_id, zalo_msg_id, zalo_thread_id, direction, quote_src FROM message_map WHERE chatwoot_message_id = $1 LIMIT 1",
+      [chatwootMessageId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      zaloAccountId: Number(row.zalo_account_id),
+      zaloMsgId: row.zalo_msg_id,
+      zaloThreadId: row.zalo_thread_id,
+      direction: row.direction,
+      quoteSrc: row.quote_src ?? null,
+    };
+  }
+
   async saveCredentials(zaloAccountId: number, encrypted: string): Promise<void> {
     await this.pool.query(
       `INSERT INTO zalo_sessions (zalo_account_id, encrypted_credentials, last_login_at)

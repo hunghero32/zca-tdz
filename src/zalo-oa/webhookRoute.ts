@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { AccountRepo } from "../store/accountRepo.js";
-import { IncomingMessage } from "../zalo/types.js";
+import { IncomingMessage, ReactionEvent, ZaloThreadKind } from "../zalo/types.js";
 import { verifyMac } from "./verify.js";
 import { classifyOaMessage } from "./classify.js";
 
@@ -12,6 +12,7 @@ export interface OaWebhookDeps {
   appSecret?: string;
   accounts: Pick<AccountRepo, "findByOaId">;
   onInbound: (accountId: number, msg: IncomingMessage) => void;
+  onReaction?: (accountId: number, evt: ReactionEvent) => void;
   onSharedInfo?: (accountId: number, event: any) => Promise<void>;
   enrich?: (accountId: number, sourceId: string, identifier: string, senderUid: string) => Promise<boolean | void>;
 }
@@ -115,6 +116,25 @@ export function registerOaWebhookRoute(app: FastifyInstance, deps: OaWebhookDeps
         });
       }
       return reply.code(200).send({ ok: true, followed: followerId });
+    }
+    if (eventName === "user_react_message" || eventName === "oa_react_message") {
+      if (!account) return reply.code(200).send({ ok: true, ignored: "unknown_oa" });
+      const isOaSelf = eventName === "oa_react_message";
+      const userId = String((isOaSelf ? json?.recipient?.id : json?.sender?.id) ?? "");
+      const reactedMsgId = String(json?.message?.react_message_id ?? json?.message?.msg_id ?? "");
+      const reactIcon = String(json?.message?.react_icon ?? "");
+      if (userId && reactedMsgId && deps.onReaction) {
+        deps.onReaction(account.id, {
+          kind: ZaloThreadKind.OaUser,
+          threadId: userId,
+          reactedMsgId,
+          icon: reactIcon === "/-remove" ? "" : reactIcon,
+          senderUid: isOaSelf ? "oa" : userId,
+          senderName: isOaSelf ? "OA" : "Khách hàng",
+          isSelf: isOaSelf,
+        });
+      }
+      return reply.code(200).send({ ok: true });
     }
     if (!eventName.startsWith("user_send_") && !isSelf && eventName !== "user_click_chatnow") {
       // unfollow/seen/etc. — acknowledge without enqueueing a message (v1).

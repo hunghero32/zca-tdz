@@ -43,14 +43,14 @@ import { ReactionHandler, UndoHandler } from "./handlers/events.js";
 import { makeEnricher } from "./handlers/enrichment.js";
 import { Worker } from "./worker/worker.js";
 import { decryptCredentials, encryptCredentials } from "./crypto/credentials.js";
-import { IncomingMessage, ReactionEvent, UndoEvent } from "./zalo/types.js";
+import { IncomingMessage, ReactionEvent, UndoEvent, ZaloThreadKind } from "./zalo/types.js";
 import { LocalDiskArchive } from "./media/archive.js";
 import { registerMediaRoute } from "./media/mediaRoute.js";
 import { ExtensionRegistry, type ExtensionContext } from "./extension/registry.js";
 import { loadPro } from "./extension/loadPro.js";
 import { OaTokenRepo } from "./store/oaTokenRepo.js";
 import { OaOAuthClient } from "./zalo-oa/oauthClient.js";
-import { OaSender } from "./zalo-oa/sender.js";
+import { OaSender, OaPermanentError, OaWindowError } from "./zalo-oa/sender.js";
 import { registerOaWebhookRoute } from "./zalo-oa/webhookRoute.js";
 import { registerOaOAuthRoutes } from "./zalo-oa/oauthRoute.js";
 import { startOaTokenRefresher } from "./zalo-oa/tokenRefresher.js";
@@ -447,6 +447,7 @@ async function main(): Promise<void> {
         appSecret: cfg.oa!.appSecret,
         accounts,
         onInbound,
+        onReaction,
         onSharedInfo,
         enrich,
       });
@@ -535,6 +536,101 @@ async function main(): Promise<void> {
   });
   app.get("/internal/sync-avatars", async () => {
     return avatarSyncProgress;
+  });
+
+  app.post("/internal/react", async (req, reply) => {
+    const secretHdr = String(req.headers["x-webhook-secret"] ?? "");
+    if (cfg.webhookSecret && secretHdr && secretHdr !== cfg.webhookSecret) {
+      return reply.code(403).send({ ok: false, error: "Forbidden" });
+    }
+    const body = (req.body as any) || {};
+    const chatwootMessageId = Number(body.chatwootMessageId ?? 0);
+    const emoji = String(body.emoji ?? "").trim();
+    const rawSourceId = String(body.sourceId ?? "");
+
+    if (!chatwootMessageId) {
+      return reply.code(400).send({ ok: false, error: "Thiếu chatwootMessageId" });
+    }
+
+    const mapped = await mapping.findFullByChatwootMessageId(chatwootMessageId);
+    if (!mapped) {
+      return reply.code(200).send({
+        ok: true,
+        code: "NOT_MAPPED",
+        local_only: true,
+        warning: "Đã gắn cảm xúc trên Chatwoot (tin nhắn cũ chưa có mã ánh xạ Zalo).",
+      });
+    }
+
+    if (mapped.zaloMsgId.startsWith("chatnow_")) {
+      return reply.code(422).send({
+        ok: false,
+        code: "CHATNOW_EVENT",
+        error: "Đây là thông báo mở hội thoại tự động từ Zalo OA, không thể thả cảm xúc.",
+      });
+    }
+
+    const account = await accounts.findById(mapped.zaloAccountId);
+    if (!account) {
+      return reply.code(404).send({ ok: false, error: "Không tìm thấy tài khoản Zalo tương ứng." });
+    }
+
+    if (!sessions.has(account.id)) {
+      return reply.code(200).send({
+        ok: true,
+        local_only: true,
+        code: "SESSION_EXPIRED",
+        warning: account.type === "oa"
+          ? "Đã gắn cảm xúc trên Chatwoot (Zalo OA chưa kết nối token)."
+          : "Đã gắn cảm xúc trên Chatwoot (Phiên Zalo cá nhân đang hết hạn đăng nhập QR trên zca-bridge).",
+      });
+    }
+
+    let zaloKind = ZaloThreadKind.User;
+    let threadId = mapped.zaloThreadId;
+    if (account.type === "oa") {
+      zaloKind = ZaloThreadKind.OaUser;
+    } else if (rawSourceId) {
+      try {
+        const decoded = decodeSourceId(rawSourceId);
+        if (decoded.kind === ThreadKind.Group) zaloKind = ZaloThreadKind.Group;
+        else if (decoded.kind === ThreadKind.OaUser) zaloKind = ZaloThreadKind.OaUser;
+        if (decoded.threadId) threadId = decoded.threadId;
+      } catch {}
+    }
+
+    try {
+      await sessions.sendReaction(
+        account.id,
+        threadId,
+        zaloKind,
+        mapped.zaloMsgId,
+        mapped.quoteSrc?.cliMsgId ?? "0",
+        emoji,
+      );
+      return reply.code(200).send({ ok: true, delivered: true, channel: account.type });
+    } catch (err: any) {
+      if (err instanceof OaPermanentError && err.code === -212) {
+        return reply.code(200).send({
+          ok: true,
+          local_only: true,
+          code: -212,
+          warning: "Đã gắn cảm xúc trên Chatwoot (Cần bật thêm quyền 'Thả biểu tượng cảm xúc' trong App Zalo Developers để đồng bộ ra Zalo OA).",
+        });
+      }
+      if (err instanceof OaWindowError) {
+        return reply.code(422).send({
+          ok: false,
+          code: "OA_WINDOW",
+          error: "Đã quá thời hạn tương tác CSKH của Zalo OA với khách hàng này.",
+        });
+      }
+      app.log.warn({ event: "zalo_react_failed", accountId: account.id, chatwootMessageId, err }, "Failed to send Zalo reaction");
+      return reply.code(422).send({
+        ok: false,
+        error: `Không gửi được cảm xúc qua Zalo: ${err?.message ?? String(err)}`,
+      });
+    }
   });
 
   await app.listen({ host: "0.0.0.0", port: cfg.port });
